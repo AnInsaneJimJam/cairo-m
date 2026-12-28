@@ -218,7 +218,7 @@ fn rewrite_instruction(
             dst_off,
         } => rewrite_felt_fp_fp(builder, instr, *src0_off, *src1_off, *dst_off),
 
-        // u32 fp+fp arithmetic
+        // u32 fp+fp arithmetic and bitwise
         CasmInstr::U32StoreAddFpFp {
             src0_off,
             src1_off,
@@ -230,6 +230,21 @@ fn rewrite_instruction(
             dst_off,
         }
         | CasmInstr::U32StoreMulFpFp {
+            src0_off,
+            src1_off,
+            dst_off,
+        }
+        | CasmInstr::U32StoreAndFpFp {
+            src0_off,
+            src1_off,
+            dst_off,
+        }
+        | CasmInstr::U32StoreOrFpFp {
+            src0_off,
+            src1_off,
+            dst_off,
+        }
+        | CasmInstr::U32StoreXorFpFp {
             src0_off,
             src1_off,
             dst_off,
@@ -318,6 +333,21 @@ fn rebuild_u32_fp_fp(
             src1_off: b,
             dst_off: d,
         },
+        CasmInstr::U32StoreAndFpFp { .. } => CasmInstr::U32StoreAndFpFp {
+            src0_off: a,
+            src1_off: b,
+            dst_off: d,
+        },
+        CasmInstr::U32StoreOrFpFp { .. } => CasmInstr::U32StoreOrFpFp {
+            src0_off: a,
+            src1_off: b,
+            dst_off: d,
+        },
+        CasmInstr::U32StoreXorFpFp { .. } => CasmInstr::U32StoreXorFpFp {
+            src0_off: a,
+            src1_off: b,
+            dst_off: d,
+        },
         CasmInstr::U32StoreDivRemFpFp { .. } => CasmInstr::U32StoreDivRemFpFp {
             src0_off: a,
             src1_off: b,
@@ -348,6 +378,9 @@ const fn u32_fp_fp_op_name(orig: &CasmInstr) -> Option<&'static str> {
         CasmInstr::U32StoreSubFpFp { .. } => Some("U32Sub"),
         CasmInstr::U32StoreMulFpFp { .. } => Some("U32Mul"),
         CasmInstr::U32StoreDivRemFpFp { .. } => Some("U32Div"),
+        CasmInstr::U32StoreAndFpFp { .. } => Some("U32And"),
+        CasmInstr::U32StoreOrFpFp { .. } => Some("U32Or"),
+        CasmInstr::U32StoreXorFpFp { .. } => Some("U32Xor"),
         CasmInstr::U32StoreEqFpFp { .. } => Some("U32Eq"),
         CasmInstr::U32StoreLtFpFp { .. } => Some("U32Less"),
         _ => None,
@@ -529,6 +562,36 @@ mod tests {
         match out[1].inner_instr() {
             CasmInstr::U32StoreAddFpFp { .. } => (),
             _ => panic!("final"),
+        }
+    }
+
+    #[test]
+    fn u32_bitwise_fp_fp_overlap_sources() {
+        let (src0_off, src1_off, dst_off) = (M31::from(5), M31::from(5), M31::from(20));
+        for instr in [
+            CasmInstr::U32StoreAndFpFp {
+                src0_off,
+                src1_off,
+                dst_off,
+            },
+            CasmInstr::U32StoreOrFpFp {
+                src0_off,
+                src1_off,
+                dst_off,
+            },
+            CasmInstr::U32StoreXorFpFp {
+                src0_off,
+                src1_off,
+                dst_off,
+            },
+        ] {
+            let (_b, out) = run_dedup(vec![InstructionBuilder::from(instr)]);
+            assert_eq!(out.len(), 2, "{instr:?}");
+            let CasmInstr::U32StoreAddFpImm { dst_off: copy, .. } = *out[0].inner_instr() else {
+                panic!("copy s0");
+            };
+            let expected = rebuild_u32_fp_fp(&instr, copy, src1_off, dst_off, None).unwrap();
+            assert_eq!(*out[1].inner_instr(), expected);
         }
     }
 
