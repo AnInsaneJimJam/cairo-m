@@ -73,28 +73,29 @@ impl MirPass for FuseCmpBranch {
                             if Self::is_fusible_comparison(*op) {
                                 // We found the pattern! Perform the fusion.
 
-                                // We first check for comparisons with 0 which can be optimized
+                                // A felt compared with 0 can be the condition itself. A u32 can't:
+                                // the jump would only look at its low half.
                                 match (
                                     *op,
                                     self.evaluator.is_zero(left),
                                     self.evaluator.is_zero(right),
                                 ) {
-                                    (BinaryOp::Eq | BinaryOp::U32Eq, true, false) => {
+                                    (BinaryOp::Eq, true, false) => {
                                         // 0 == x is equivalent to !x, so we switch the targets
                                         block.terminator =
                                             Terminator::branch(*right, else_target, then_target);
                                     }
-                                    (BinaryOp::Eq | BinaryOp::U32Eq, false, true) => {
+                                    (BinaryOp::Eq, false, true) => {
                                         // x == 0 is equivalent to !x, so we switch the targets
                                         block.terminator =
                                             Terminator::branch(*left, else_target, then_target);
                                     }
-                                    (BinaryOp::Neq | BinaryOp::U32Neq, true, false) => {
+                                    (BinaryOp::Neq, true, false) => {
                                         // 0 != x is equivalent to x, so we use x as the condition
                                         block.terminator =
                                             Terminator::branch(*right, then_target, else_target);
                                     }
-                                    (BinaryOp::Neq | BinaryOp::U32Neq, false, true) => {
+                                    (BinaryOp::Neq, false, true) => {
                                         // x != 0 is equivalent to x, so we use x as the condition
                                         block.terminator =
                                             Terminator::branch(*left, then_target, else_target);
@@ -350,6 +351,38 @@ mod tests {
             b.terminator,
             Terminator::branch(Value::operand(x), then_b, else_b)
         );
+    }
+
+    #[test]
+    fn test_fuse_u32_with_zero_keeps_the_comparison() {
+        for op in [BinaryOp::U32Eq, BinaryOp::U32Neq] {
+            for zero_is_left in [true, false] {
+                let mut f = MirFunction::new("fuse_u32_zero".to_string());
+                let entry = f.add_basic_block();
+                let then_b = f.add_basic_block();
+                let else_b = f.add_basic_block();
+                f.entry_block = entry;
+
+                let x = Value::operand(f.new_typed_value_id(MirType::u32()));
+                let cond = f.new_typed_value_id(MirType::bool());
+                let (left, right) = if zero_is_left {
+                    (Value::integer(0), x)
+                } else {
+                    (x, Value::integer(0))
+                };
+
+                let b = f.get_basic_block_mut(entry).unwrap();
+                b.push_instruction(Instruction::binary_op(op, cond, left, right));
+                b.set_terminator(Terminator::branch(Value::operand(cond), then_b, else_b));
+
+                assert!(FuseCmpBranch::new().run(&mut f));
+
+                assert_eq!(
+                    f.get_basic_block(entry).unwrap().terminator,
+                    Terminator::branch_cmp(op, left, right, then_b, else_b)
+                );
+            }
+        }
     }
 
     #[test]
