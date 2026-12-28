@@ -14,7 +14,10 @@
 //! - dst_off
 //! - op0_val_lo
 //! - op0_val_hi
-//! - op0_prev_clock
+//! - op0_prev_clock_lo
+//! - op0_prev_clock_hi
+//! - dst_prev_val
+//! - dst_prev_clock
 //! - diff_inv_lo
 //! - diff_inv_hi
 //! - is_eq_lo
@@ -22,15 +25,15 @@
 //!
 //! # Constraints
 //!
-//! diff_lo = op1_val_lo - op0_val_lo
-//! diff_hi = op1_val_hi - op0_val_hi
+//! diff_lo = imm_lo - op0_val_lo
+//! diff_hi = imm_hi - op0_val_hi
 //! * enabler is a bool
 //!   * `enabler * (1 - enabler)`
-//! * registers update is regular
-//!   * `- [pc, fp, clock] + [pc + 1, fp, clock + 1]` in `Registers` relation
+//! * registers update is regular (+2 because of the two-worded instruction)
+//!   * `- [pc, fp, clock] + [pc + 2, fp, clock + 1]` in `Registers` relation
 //! * read 2 instruction words from memory
 //!   * `- [pc, inst_prev_clk, opcode_constant, src0_off, imm_lo, imm_hi] + [pc, clk, opcode_constant, src0_off, imm_lo, imm_hi]` in `Memory` relation
-//!   * `- [pc, inst_prev_clk, dst_off] + [pc, clk, dst_off]` in `Memory` relation
+//!   * `- [pc + 1, inst_prev_clk, dst_off] + [pc + 1, clk, dst_off]` in `Memory` relation
 //!   * `- [clk - inst_prev_clk - 1]` in `RangeCheck20` relation
 //! * read op0
 //!   * `- [fp + src0_off, op0_prev_clk, op0_val_lo] + [fp + src0_off, clk, op0_val_lo]`
@@ -86,7 +89,7 @@ use crate::utils::data_accesses::{get_prev_clock, get_prev_value, get_value};
 use crate::utils::enabler::Enabler;
 use crate::utils::execution_bundle::PackedExecutionBundle;
 
-const N_TRACE_COLUMNS: usize = 16;
+const N_TRACE_COLUMNS: usize = 19;
 const N_MEMORY_LOOKUPS: usize = 10;
 const N_REGISTERS_LOOKUPS: usize = 2;
 const N_RANGE_CHECK_20_LOOKUPS: usize = 4;
@@ -179,7 +182,6 @@ impl Claim {
 
         let zero = PackedM31::from(M31::zero());
         let one = PackedM31::from(M31::one());
-        let two_pow_16 = PackedM31::from(M31::from(1 << 16));
         let enabler_col = Enabler::new(non_padded_length);
         (
             trace.par_iter_mut(),
@@ -209,11 +211,24 @@ impl Claim {
                 let dst_prev_val = get_prev_value(input, data_accesses, 2);
                 let dst_prev_clock = get_prev_clock(input, data_accesses, 2);
 
-                let diff = op0_val_lo + op0_val_hi * two_pow_16 - imm_lo - imm_hi * two_pow_16;
-                let diff_inv = PackedM31::from_array(
-                    diff.to_array()
+                let diff_lo = imm_lo - op0_val_lo;
+                let diff_hi = imm_hi - op0_val_hi;
+
+                // Compute inverses (or zero if diff is zero)
+                let diff_inv_lo = PackedM31::from_array(
+                    diff_lo
+                        .to_array()
                         .map(|x| if x.0 != 0 { x.inverse() } else { M31::zero() }),
                 );
+                let diff_inv_hi = PackedM31::from_array(
+                    diff_hi
+                        .to_array()
+                        .map(|x| if x.0 != 0 { x.inverse() } else { M31::zero() }),
+                );
+
+                // Compute equality indicators
+                let is_eq_lo = one - diff_lo * diff_inv_lo;
+                let is_eq_prod = is_eq_lo * (one - diff_hi * diff_inv_hi);
 
                 *row[0] = enabler;
                 *row[1] = pc;
@@ -230,10 +245,13 @@ impl Claim {
                 *row[12] = op0_prev_clock_hi;
                 *row[13] = dst_prev_val;
                 *row[14] = dst_prev_clock;
-                *row[15] = diff_inv;
+                *row[15] = diff_inv_lo;
+                *row[16] = diff_inv_hi;
+                *row[17] = is_eq_lo;
+                *row[18] = is_eq_prod;
 
                 *lookup_data.registers[0] = [input.pc, input.fp, input.clock];
-                *lookup_data.registers[1] = [input.pc + one, input.fp, input.clock + one];
+                *lookup_data.registers[1] = [input.pc + one + one, input.fp, input.clock + one];
 
                 // Read instruction
                 *lookup_data.memory[0] = [
@@ -247,8 +265,9 @@ impl Claim {
                 *lookup_data.memory[1] =
                     [input.pc, clock, opcode_constant, src0_off, imm_lo, imm_hi];
 
-                *lookup_data.memory[2] = [input.pc, inst_prev_clock, dst_off, zero, zero, zero];
-                *lookup_data.memory[3] = [input.pc, clock, dst_off, zero, zero, zero];
+                *lookup_data.memory[2] =
+                    [input.pc + one, inst_prev_clock, dst_off, zero, zero, zero];
+                *lookup_data.memory[3] = [input.pc + one, clock, dst_off, zero, zero, zero];
 
                 // Read op0_lo
                 *lookup_data.memory[4] = [
@@ -275,8 +294,7 @@ impl Claim {
                 // Write dst
                 *lookup_data.memory[8] =
                     [fp + dst_off, dst_prev_clock, dst_prev_val, zero, zero, zero];
-                *lookup_data.memory[9] =
-                    [fp + dst_off, clock, one - diff * diff_inv, zero, zero, zero];
+                *lookup_data.memory[9] = [fp + dst_off, clock, is_eq_prod, zero, zero, zero];
 
                 // Range checks for U32 limbs
                 *lookup_data.range_check_16[0] = op0_val_lo;
@@ -437,10 +455,9 @@ impl FrameworkEval for Eval {
 
     fn evaluate<E: EvalAtRow>(&self, mut eval: E) -> E {
         let one = E::F::from(M31::one());
-        let two_pow_16 = E::F::from(M31::from(1 << 16));
         let opcode_constant = E::F::from(M31::from(U32_STORE_EQ_FP_IMM));
 
-        // 17 columns
+        // 19 columns
         let enabler = eval.next_trace_mask();
         let pc = eval.next_trace_mask();
         let fp = eval.next_trace_mask();
@@ -456,20 +473,32 @@ impl FrameworkEval for Eval {
         let op0_prev_clock_hi = eval.next_trace_mask();
         let dst_prev_val = eval.next_trace_mask();
         let dst_prev_clock = eval.next_trace_mask();
-        let diff_inv = eval.next_trace_mask();
+        let diff_inv_lo = eval.next_trace_mask();
+        let diff_inv_hi = eval.next_trace_mask();
+        let is_eq_lo = eval.next_trace_mask();
+        let is_eq_prod = eval.next_trace_mask();
 
         // Enabler is 1 or 0
         eval.add_constraint(enabler.clone() * (one.clone() - enabler.clone()));
 
-        let diff = op0_val_lo.clone() + op0_val_hi.clone() * two_pow_16.clone()
-            - imm_lo.clone()
-            - imm_hi.clone() * two_pow_16;
+        let diff_lo = imm_lo.clone() - op0_val_lo.clone();
+        let diff_hi = imm_hi.clone() - op0_val_hi.clone();
 
-        // diff_inv is the inverse of diff or diff is 0
-        eval.add_constraint(diff.clone() * (diff_inv.clone() * diff.clone() - one.clone()));
+        // diff_inv_lo is the inverse of diff_lo or diff_lo is 0
+        eval.add_constraint(
+            diff_lo.clone() * (diff_inv_lo.clone() * diff_lo.clone() - one.clone()),
+        );
 
-        // diff_inv is the inverse of diff or diff_inv is 0
-        eval.add_constraint(diff_inv.clone() * (diff_inv.clone() * diff.clone() - one.clone()));
+        // diff_inv_hi is the inverse of diff_hi or diff_hi is 0
+        eval.add_constraint(
+            diff_hi.clone() * (diff_inv_hi.clone() * diff_hi.clone() - one.clone()),
+        );
+
+        // is_eq_lo is 1 if diff_lo is 0, 0 otherwise
+        eval.add_constraint(is_eq_lo.clone() - (one.clone() - diff_lo * diff_inv_lo));
+
+        // is_eq_prod is the product of is_eq_lo and is_eq_hi
+        eval.add_constraint(is_eq_prod.clone() - is_eq_lo * (one.clone() - diff_hi * diff_inv_hi));
 
         // Registers update
         eval.add_to_relation(RelationEntry::new(
@@ -516,12 +545,16 @@ impl FrameworkEval for Eval {
         eval.add_to_relation(RelationEntry::new(
             &self.relations.memory,
             -E::EF::from(enabler.clone()),
-            &[pc.clone(), inst_prev_clock.clone(), dst_off.clone()],
+            &[
+                pc.clone() + one.clone(),
+                inst_prev_clock.clone(),
+                dst_off.clone(),
+            ],
         ));
         eval.add_to_relation(RelationEntry::new(
             &self.relations.memory,
             E::EF::from(enabler.clone()),
-            &[pc, clock.clone(), dst_off.clone()],
+            &[pc + one.clone(), clock.clone(), dst_off.clone()],
         ));
 
         // Read op0_lo
@@ -558,7 +591,7 @@ impl FrameworkEval for Eval {
             &self.relations.memory,
             E::EF::from(enabler.clone()),
             &[
-                fp.clone() + src0_off + one.clone(),
+                fp.clone() + src0_off + one,
                 clock.clone(),
                 op0_val_hi.clone(),
             ],
@@ -577,7 +610,7 @@ impl FrameworkEval for Eval {
         eval.add_to_relation(RelationEntry::new(
             &self.relations.memory,
             E::EF::from(enabler.clone()),
-            &[fp + dst_off, clock.clone(), one - diff * diff_inv],
+            &[fp + dst_off, clock.clone(), is_eq_prod],
         ));
 
         // Range check 16
