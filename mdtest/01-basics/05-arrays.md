@@ -35,9 +35,8 @@ fn repeat_array_u32_one() -> ([u32;3], [u32; 4]) {
 }
 ```
 
-Note: when the repeated element is zero, the compiler avoids writing each
-element explicitly as the stack is zero-initialized; it only reserves the space
-and stores the pointer.
+Note: every element is written, even when it is zero. The array can be placed in
+memory that an earlier loop iteration or function call has already used.
 
 ## Array Element Assignment
 
@@ -78,6 +77,44 @@ fn array_sum_loop() -> u32{
         i = i + 1;
     }
     return sum;
+}
+```
+
+## Arrays in Reused Memory
+
+A new array starts with its own values, whatever its memory was used for before.
+
+```cairo-m
+//! expected: 1
+fn new_array_in_every_iteration() -> felt {
+    return count(10, 0);
+}
+
+fn count(rounds: felt, index: felt) -> felt {
+    let last = 0;
+    for (let i = 0; i != rounds; i = i + 1) {
+        let arr: [felt; 2] = [0, 0];
+        arr[index] = arr[index] + 1;
+        last = arr[index];
+    }
+    return last;
+}
+```
+
+```cairo-m
+//! expected: 0
+fn new_array_after_a_call() -> felt {
+    return sevens(8) * zeros(8);
+}
+
+fn sevens(index: felt) -> felt {
+    let arr: [felt; 16] = [7; 16];
+    return arr[index];
+}
+
+fn zeros(index: felt) -> felt {
+    let arr: [felt; 16] = [0; 16];
+    return arr[index];
 }
 ```
 
@@ -254,10 +291,6 @@ You can nest them as deep as you want.
 
 ### Optimizations with arrays
 
-Several optimizations can be made with arrays:
-
-1. If the array is constant, its data is part of the program itself, and the
-   same memory segment is reused for all operations. Thus, if an array is not
-   meant to be modified, mark is as `const`.
-2. If an array contains the `0` value, we don't actually "store" the zero,
-   because it's the default memory value.
+If the array is constant, its data is part of the program itself, and the same
+memory segment is reused for all operations. Thus, if an array is not meant to
+be modified, mark it as `const`.

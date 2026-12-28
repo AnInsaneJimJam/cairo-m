@@ -129,6 +129,23 @@ fn main() -> felt {
     let is_lt1 = x_u32 < forty_two;
     let is_lt1 = x_u32 < forty_three;
 
+    // U32StoreEqFpImm
+    let is_eq1 = x_u32 == 42u32;
+    let is_eq2 = x_u32 == 43u32;
+    let is_eq3 = x_u32 == 2752512u32;    // 42 * 2^16
+    let is_eq4 = x_u32 == 2752554u32;    // 42 * 2^16 + 42
+    let is_eq5 = zero == 2147483647u32;  // 2^31 - 1, which is 0 in M31
+
+    // U32StoreEqFpFp
+    let high_42 = 2752512u32;           // 42 * 2^16
+    let both_42 = 2752554u32;           // 42 * 2^16 + 42
+    let zero_in_m31 = 2147483647u32;  // 2^31 - 1
+    let is_eq1 = x_u32 == forty_two;
+    let is_eq2 = x_u32 == forty_three;
+    let is_eq3 = x_u32 == high_42;
+    let is_eq4 = x_u32 == both_42;
+    let is_eq5 = zero == zero_in_m31;
+
     // ╔══════════════════════════════════════════════════════════════════════════╗
     // ║                         Conversion Opcodes                               ║
     // ╚══════════════════════════════════════════════════════════════════════════╝

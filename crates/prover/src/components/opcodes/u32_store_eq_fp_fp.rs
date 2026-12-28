@@ -207,7 +207,7 @@ impl Claim {
                 let opcode_constant = PackedM31::from(M31::from(U32_STORE_EQ_FP_FP));
                 let src0_off = input.inst_value_1;
                 let src1_off = input.inst_value_2;
-                let dst_off = input.inst_value_4;
+                let dst_off = input.inst_value_3;
 
                 let op0_val_lo = get_value(input, data_accesses, 0);
                 let op0_val_hi = get_value(input, data_accesses, 1);

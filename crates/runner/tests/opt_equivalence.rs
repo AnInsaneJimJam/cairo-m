@@ -1,6 +1,7 @@
 use cairo_m_common::{CairoMValue, InputValue};
 use cairo_m_compiler::{CompilerOptions, compile_cairo};
 use cairo_m_runner::{RunnerOptions, run_cairo_program};
+use stwo_prover::core::fields::m31::M31;
 
 fn run_with_options(
     source: &str,
@@ -88,5 +89,33 @@ fn opt_equiv_deep_nested_struct_chain() {
     match &no_opt[0] {
         CairoMValue::U32(v) => assert_eq!(*v, 42),
         other => panic!("Expected U32 return, got {:?}", other),
+    }
+}
+
+#[test]
+fn opt_equiv_zero_minus_x_and_one_over_x() {
+    for (source, expected) in [
+        (
+            "fn main(x: felt) -> felt { return 0 - x; }",
+            CairoMValue::Felt(M31(2147483642)),
+        ),
+        // 5 * 858993459 = 1 in M31
+        (
+            "fn main(x: felt) -> felt { return 1 / x; }",
+            CairoMValue::Felt(M31(858993459)),
+        ),
+        (
+            "fn main(x: u32) -> u32 { return 0u32 - x; }",
+            CairoMValue::U32(4294967291),
+        ),
+        (
+            "fn main(x: u32) -> u32 { return 1u32 / x; }",
+            CairoMValue::U32(0),
+        ),
+    ] {
+        for options in [CompilerOptions::no_opts(), CompilerOptions::default()] {
+            let values = run_with_options(source, "main", &[InputValue::Number(5)], options);
+            assert_eq!(values, std::slice::from_ref(&expected), "{source}");
+        }
     }
 }

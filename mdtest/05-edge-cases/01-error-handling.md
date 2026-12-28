@@ -94,6 +94,22 @@ fn zero_truthiness(x: felt) -> felt {
 }
 ```
 
+A `u32` is zero only when both of its halves are:
+
+```cairo-m
+//! expected: 0
+fn u32_with_an_empty_low_half() -> felt {
+    return is_zero(65536);
+}
+
+fn is_zero(x: u32) -> felt {
+    if x == 0 {
+        return 1;
+    }
+    return 0;
+}
+```
+
 ## Unreachable Code After Return
 
 Dead code elimination:

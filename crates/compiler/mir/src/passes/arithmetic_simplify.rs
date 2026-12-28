@@ -37,8 +37,13 @@ impl ArithmeticSimplify {
     ) -> Option<SimplificationResult> {
         // Check for identity values
         if let Some(identity) = self.evaluator.identity_value(op) {
-            if left == Value::Literal(identity) {
-                // identity op x → x
+            if left == Value::Literal(identity)
+                && !matches!(
+                    op,
+                    BinaryOp::Sub | BinaryOp::U32Sub | BinaryOp::Div | BinaryOp::U32Div
+                )
+            {
+                // identity op x → x, but 0 - x and 1 / x aren't x
                 return Some(SimplificationResult::Assign(right));
             }
             if right == Value::Literal(identity) {
@@ -223,6 +228,25 @@ mod tests {
             assert_eq!(*source, Value::operand(val_x));
         } else {
             panic!("Expected assignment instruction");
+        }
+    }
+
+    #[test]
+    fn test_left_identity_not_for_sub_and_div() {
+        let x = Value::operand(crate::ValueId::from_raw(1));
+        for (op, identity, is_x) in [
+            (BinaryOp::Add, 0, true),
+            (BinaryOp::U32Add, 0, true),
+            (BinaryOp::Mul, 1, true),
+            (BinaryOp::U32Mul, 1, true),
+            (BinaryOp::Sub, 0, false),
+            (BinaryOp::U32Sub, 0, false),
+            (BinaryOp::Div, 1, false),
+            (BinaryOp::U32Div, 1, false),
+        ] {
+            let simplified =
+                ArithmeticSimplify::new().try_simplify_binary(op, Value::integer(identity), x);
+            assert_eq!(simplified.is_some(), is_x, "{op:?}");
         }
     }
 
