@@ -1,0 +1,72 @@
+---
+source: crates/compiler/codegen/tests/mdtest_snapshots.rs
+description: "Codegen snapshot for mdtest: Arrays in Cairo-M - Arrays in Reused Memory 2"
+input_file: mdtest/01-basics/05-arrays.md
+---
+Source:
+fn new_array_after_a_call() -> felt {
+    return sevens(8) * zeros(8);
+}
+
+fn sevens(index: felt) -> felt {
+    let arr: [felt; 16] = [7; 16];
+    return arr[index];
+}
+
+fn zeros(index: felt) -> felt {
+    let arr: [felt; 16] = [0; 16];
+    return arr[index];
+}
+============================================================
+Generated CASM:
+new_array_after_a_call:
+new_array_after_a_call:
+new_array_after_a_call_0:
+   0: 9 8 3 _              // Arg 0: [fp + 3] = 8
+   1: 10 5 6 _             // call sevens
+   2: 9 8 6 _              // Arg 0: [fp + 6] = 8
+   3: 10 8 26 _            // call zeros
+   4: 2 4 7 2147483644     // [fp + -3] = [fp + 4] op [fp + 7]
+   5: 11 _ _ _             // return
+sevens:
+   6: 9 7 2 _              // [fp + 2] = 7
+   7: 9 7 3 _              // [fp + 3] = 7
+   8: 9 7 4 _              // [fp + 4] = 7
+   9: 9 7 5 _              // [fp + 5] = 7
+  10: 9 7 6 _              // [fp + 6] = 7
+  11: 9 7 7 _              // [fp + 7] = 7
+  12: 9 7 8 _              // [fp + 8] = 7
+  13: 9 7 9 _              // [fp + 9] = 7
+  14: 9 7 10 _             // [fp + 10] = 7
+  15: 9 7 11 _             // [fp + 11] = 7
+  16: 9 7 12 _             // [fp + 12] = 7
+  17: 9 7 13 _             // [fp + 13] = 7
+  18: 9 7 14 _             // [fp + 14] = 7
+  19: 9 7 15 _             // [fp + 15] = 7
+  20: 9 7 16 _             // [fp + 16] = 7
+  21: 9 7 17 _             // [fp + 17] = 7
+  22: 43 2 0 _             // [fp + 0] = fp + 2
+  23: 42 0 2147483643 1    // [fp + 1] = [[fp + 0] + [fp + -4]] (load slot 0)
+  24: 4 1 0 2147483644     // Return value 0: [fp -3] = [fp + 1] + 0
+  25: 11 _ _ _             // return
+zeros:
+  26: 9 0 2 _              // [fp + 2] = 0
+  27: 9 0 3 _              // [fp + 3] = 0
+  28: 9 0 4 _              // [fp + 4] = 0
+  29: 9 0 5 _              // [fp + 5] = 0
+  30: 9 0 6 _              // [fp + 6] = 0
+  31: 9 0 7 _              // [fp + 7] = 0
+  32: 9 0 8 _              // [fp + 8] = 0
+  33: 9 0 9 _              // [fp + 9] = 0
+  34: 9 0 10 _             // [fp + 10] = 0
+  35: 9 0 11 _             // [fp + 11] = 0
+  36: 9 0 12 _             // [fp + 12] = 0
+  37: 9 0 13 _             // [fp + 13] = 0
+  38: 9 0 14 _             // [fp + 14] = 0
+  39: 9 0 15 _             // [fp + 15] = 0
+  40: 9 0 16 _             // [fp + 16] = 0
+  41: 9 0 17 _             // [fp + 17] = 0
+  42: 43 2 0 _             // [fp + 0] = fp + 2
+  43: 42 0 2147483643 1    // [fp + 1] = [[fp + 0] + [fp + -4]] (load slot 0)
+  44: 4 1 0 2147483644     // Return value 0: [fp -3] = [fp + 1] + 0
+  45: 11 _ _ _             // return

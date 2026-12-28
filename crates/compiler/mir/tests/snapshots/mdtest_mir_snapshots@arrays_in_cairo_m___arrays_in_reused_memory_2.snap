@@ -1,0 +1,59 @@
+---
+source: crates/compiler/mir/tests/mdtest_snapshots.rs
+description: "MIR snapshot for mdtest: Arrays in Cairo-M - Arrays in Reused Memory 2"
+input_file: mdtest/01-basics/05-arrays.md
+---
+Source:
+fn new_array_after_a_call() -> felt {
+    return sevens(8) * zeros(8);
+}
+
+fn sevens(index: felt) -> felt {
+    let arr: [felt; 16] = [7; 16];
+    return arr[index];
+}
+
+fn zeros(index: felt) -> felt {
+    let arr: [felt; 16] = [0; 16];
+    return arr[index];
+}
+============================================================
+Generated MIR:
+module {
+  // Function 0
+  fn new_array_after_a_call {
+    entry: 0
+
+    0:
+      %0 = call 1(8)
+      %1 = call 2(8)
+      %2 = %0 * %1
+      return %2
+
+  }
+
+  // Function 1
+  fn sevens {
+    parameters: [0]
+    entry: 0
+
+    0:
+      %1 = makefixedarray [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]
+      %2 = load %1[%0]
+      return %2
+
+  }
+
+  // Function 2
+  fn zeros {
+    parameters: [0]
+    entry: 0
+
+    0:
+      %1 = makefixedarray [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      %2 = load %1[%0]
+      return %2
+
+  }
+
+}

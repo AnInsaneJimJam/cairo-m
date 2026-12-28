@@ -1,0 +1,61 @@
+---
+source: crates/compiler/codegen/tests/mdtest_snapshots.rs
+description: "Codegen snapshot for mdtest: Arrays in Cairo-M - Arrays in Reused Memory"
+input_file: mdtest/01-basics/05-arrays.md
+---
+Source:
+fn new_array_in_every_iteration() -> felt {
+    return count(10, 0);
+}
+
+fn count(rounds: felt, index: felt) -> felt {
+    let last = 0;
+    for (let i = 0; i != rounds; i = i + 1) {
+        let arr: [felt; 2] = [0, 0];
+        arr[index] = arr[index] + 1;
+        last = arr[index];
+    }
+    return last;
+}
+============================================================
+Generated CASM:
+new_array_in_every_iteration:
+new_array_in_every_iteration:
+new_array_in_every_iteration_0:
+   0: 9 10 1 _             // Arg 0: [fp + 1] = 10
+   1: 9 0 2 _              // Arg 1: [fp + 2] = 0
+   2: 10 4 5 _             // call count
+   3: 4 3 0 2147483644     // Return value 0: [fp -3] = [fp + 3] + 0
+   4: 11 _ _ _             // return
+count:
+   5: 9 0 0 _              // [fp + 0] = 0
+   6: 9 0 1 _              // [fp + 1] = 0
+   7: 4 1 0 2              // [fp + 2] = [fp + 1] + 0
+   8: 4 0 0 3              // [fp + 3] = [fp + 0] + 0
+count_1:
+   9: 1 2 2147483642 4     // [fp + 4] = [fp + 2] op [fp + -5]
+  10: 14 4 3 _             // if [fp + 4] != 0 jmp rel neq_non_zero_0
+  11: 9 0 4 _              // [fp + 4] = 0
+  12: 13 2 _ _             // jump rel neq_end_1
+neq_non_zero_0:
+  13: 9 1 4 _              // [fp + 4] = 1
+neq_end_1:
+  14: 14 4 2 _             // if [fp + 4] != 0 jmp rel count_2
+  15: 13 13 _ _            // jump rel count_4
+count_2:
+  16: 9 0 11 _             // [fp + 11] = 0
+  17: 9 0 12 _             // [fp + 12] = 0
+  18: 43 11 5 _            // [fp + 5] = fp + 11
+  19: 42 5 2147483643 6    // [fp + 6] = [[fp + 5] + [fp + -4]] (load slot 0)
+  20: 4 6 1 7              // [fp + 7] = [fp + 6] + 1
+  21: 42 5 2147483643 8    // [fp + 8] = [[fp + 5] + [fp + -4]] (load slot 0)
+  22: 45 5 2147483643 7    // [[fp + 5] + [fp + -4]] = [fp + 7] (slot 0)
+  23: 42 5 2147483643 9    // [fp + 9] = [[fp + 5] + [fp + -4]] (load slot 0)
+count_3:
+  24: 4 2 1 10             // [fp + 10] = [fp + 2] + 1
+  25: 4 10 0 2             // [fp + 2] = [fp + 10] + 0
+  26: 4 9 0 3              // [fp + 3] = [fp + 9] + 0
+  27: 13 2147483629 _ _    // jump rel count_1
+count_4:
+  28: 4 3 0 2147483644     // Return value 0: [fp -3] = [fp + 3] + 0
+  29: 11 _ _ _             // return

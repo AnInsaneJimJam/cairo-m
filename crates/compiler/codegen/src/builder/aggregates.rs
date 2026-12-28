@@ -1,4 +1,4 @@
-use cairo_m_compiler_mir::{DataLayout, Literal, MirType, Value, ValueId};
+use cairo_m_compiler_mir::{DataLayout, MirType, Value, ValueId};
 
 use crate::layout::ValueLayout;
 use crate::{CodegenError, CodegenResult};
@@ -351,10 +351,6 @@ impl super::CasmBuilder {
 
         // Copy each element to its position in the array
         for (index, element) in elements.iter().enumerate() {
-            // Skip writing zeroes in memory.
-            if element == &Value::Literal(Literal::Integer(0)) {
-                continue;
-            }
             let target_offset = base_offset + (index * element_size) as i32;
             self.copy_value_to_offset(element, target_offset, element_size)?;
         }
@@ -955,14 +951,8 @@ mod tests {
             // Should allocate 1 slot for pointer
             prop_assert!(b.layout.value_layouts.contains_key(&dest));
 
-            // Pointer store must exist
-            prop_assert!(!b.instructions.is_empty());
-
-            // If there is at least one non-zero element, we expect element stores
-            let has_non_zero = elements.iter().any(|v| matches!(v, Value::Literal(Literal::Integer(n)) if *n != 0));
-            if has_non_zero {
-                prop_assert!(b.instructions.len() > 1);
-            }
+            // One store per element, zeros included, and one for the pointer
+            prop_assert_eq!(b.instructions.len(), n_elements + 1);
         }
     }
 }
